@@ -71,6 +71,7 @@ jobs:
           mkdir -p android/build
           unzip -qo ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_source.zip -d android/build
           echo "${GODOT_VERSION}.stable" > android/.build_version
+          touch android/build/.gdignore
           chmod +x android/build/gradlew || true
 
       - name: Static project & asset validation

@@ -45,6 +45,10 @@ if [ ! -f "$DEBUG_KEYSTORE" ]; then
     -dname "CN=Android Debug, O=Android, C=US"
 fi
 
+echo "Cleaning stray Godot .import files from android/build/res..."
+touch "$PROJECT_DIR/android/build/.gdignore" 2>/dev/null || true
+find "$PROJECT_DIR/android/build/res" -name "*.import" -delete 2>/dev/null || true
+
 echo "Exporting signed ARM64-v8a RELEASE APK..."
 GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$KEYSTORE" \
 GODOT_ANDROID_KEYSTORE_RELEASE_USER="$KEY_ALIAS" \
@@ -60,6 +64,7 @@ GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEY_PASS" \
     exit 1
   }
 
+find "$PROJECT_DIR/android/build/res" -name "*.import" -delete 2>/dev/null || true
 echo "Exporting ARM64-v8a DEBUG APK..."
 GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$DEBUG_KEYSTORE" \
 GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey" \
