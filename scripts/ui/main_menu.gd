@@ -12,15 +12,23 @@ func _ready() -> void:
 
 	var bg := TextureRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.texture = load("res://assets/backgrounds/bg_w1_green_hills.png")
+	bg.texture = load("res://assets/backgrounds/bg_w1_far.png")
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(bg)
 
+	var mid := TextureRect.new()
+	mid.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mid.texture = load("res://assets/backgrounds/bg_w1_mid.png")
+	mid.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mid.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	mid.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(mid)
+
 	var shade := ColorRect.new()
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.05, 0.08, 0.20, 0.32)
+	shade.color = Color(0.04, 0.09, 0.22, 0.30)
 	add_child(shade)
 
 	var margin := MarginContainer.new()

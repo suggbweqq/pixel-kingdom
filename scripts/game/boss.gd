@@ -132,7 +132,7 @@ func _do_boss_attack(flying: bool) -> void:
 	var spd := 75.0 + world_num * 8.0 + phase_num * 18.0
 	if attack_cycle % 3 == 0:
 		# Volley attack (radial orbs for Phase 2+/Cinder King!)
-		var gp := get_parent()
+		var gp: Node = GameState.get_game_root()
 		if gp and gp.has_method("spawn_projectile"):
 			var count := 1 if phase_num == 1 else (2 if phase_num == 2 else 3)
 			for i in range(count):
@@ -181,7 +181,7 @@ func take_boss_damage(amount: int, attacker_pid: int, is_ice: bool = false) -> v
 	elif ratio <= 0.67:
 		phase_num = 2
 
-	var gp := get_parent()
+	var gp: Node = GameState.get_game_root()
 	if gp and gp.has_method("spawn_burst"):
 		gp.spawn_burst(global_position, Color(1.0, 0.85, 0.25), 10)
 
@@ -194,7 +194,7 @@ func _die_finale(killer_pid: int) -> void:
 	AudioManager.play_sfx("bomb_boom")
 	AudioManager.play_sfx("stage_clear")
 	GameState.add_score(2000, killer_pid)
-	var gp := get_parent()
+	var gp: Node = GameState.get_game_root()
 	if gp and gp.has_method("spawn_burst"):
 		gp.spawn_burst(global_position, Color(1.0, 0.72, 0.2), 20)
 		gp.spawn_popup(global_position, boss_name + " DEFEATED!", Color(1.0, 0.92, 0.35))

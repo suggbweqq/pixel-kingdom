@@ -56,7 +56,7 @@ func on_hit_from_below(player: Node) -> void:
 	if bouncing or block_type == "stone":
 		return
 	var pid: int = int(player.get("player_id")) if "player_id" in player else 1
-	var gp := get_parent()
+	var gp: Node = GameState.get_game_root()
 
 	if block_type == "brick" or block_type == "secret_brick":
 		if content == "coin" and not used:
@@ -96,7 +96,7 @@ func on_hit_from_below(player: Node) -> void:
 	else:
 		AudioManager.play_sfx("powerup_spawn")
 		if gp and gp.has_method("spawn_pickup"):
-			gp.spawn_pickup(content, global_position + Vector2(0, -12), true)
+			gp.spawn_pickup(content, global_position + Vector2(0, -18), true)
 
 
 func _bounce() -> void:

@@ -177,7 +177,7 @@ func _test_8_bosses() -> void:
 
 
 func _test_live_game_scenes() -> void:
-	print("[6/6] Running live GameController scene smoke tests (W1-1, W3-1 Water, W5-1 Ice, W8-8 Final Boss)...")
+	print("[6/6] Running live GameController Phase 2 QA (power-ups, transforms, projectiles, circular controls, parallax)...")
 	var targets := [Vector2i(1, 1), Vector2i(3, 1), Vector2i(5, 1), Vector2i(8, 8)]
 	for tgt in targets:
 		GameState.start_new_session(GameState.GameMode.LOCAL_COOP, tgt.x, tgt.y)
@@ -185,8 +185,56 @@ func _test_live_game_scenes() -> void:
 		add_child(g)
 		await get_tree().physics_frame
 		await get_tree().physics_frame
+		_assert(GameState.get_game_root() == g, "W%d-%d GameState.get_game_root() resolves GameController" % [tgt.x, tgt.y])
 		_assert(g.player1 != null and g.player2 != null, "W%d-%d spawned BOTH P1 & P2 in co-op" % [tgt.x, tgt.y])
-		_assert(g.touch_ui != null and g.touch_ui.buttons.size() == 10, "W%d-%d touch UI built 10 independent P1+P2 buttons" % [tgt.x, tgt.y])
+		_assert(g.touch_ui != null and g.touch_ui.buttons.size() == 10, "W%d-%d circular touch UI built 10 independent P1+P2 buttons" % [tgt.x, tgt.y])
+		_assert(g.far_sprite.texture != null and g.mid_sprite.texture != null, "W%d-%d multi-layer parallax textures loaded" % [tgt.x, tgt.y])
+
+		if tgt.x == 1 and tgt.y == 1:
+			# Verify physical guaranteed power-ups spawned in W1-1!
+			var pks := get_tree().get_nodes_in_group("pickups")
+			_assert(pks.size() >= 15, "W1-1 spawned physical coins + power-ups (%d pickups)" % pks.size())
+
+			# Verify REAL '?' reward block spawns a physical power-up when hit from below!
+			var before_pk := pks.size()
+			var BlockScript := preload("res://scripts/game/interactive_block.gd")
+			var test_blk := BlockScript.new()
+			test_blk.setup("reward", "fire", Vector2(120, 120), g.tiles_tex)
+			g.entities_node.add_child(test_blk)
+			test_blk.on_hit_from_below(g.player1)
+			await get_tree().process_frame
+			var after_pk := get_tree().get_nodes_in_group("pickups").size()
+			_assert(after_pk == before_pk + 1, "Hitting '?' block from below actually spawns physical Fire pickup!")
+
+			# Verify REAL sprite-sheet transformation & collider growth on P1 (BIG -> FIRE) & P2 (ICE)!
+			var small_h: float = g.player1.rect_shape.size.y
+			g.player1.apply_powerup("big")
+			_assert(g.player1.rect_shape.size.y > small_h, "BIG transform visibly grew collider height (%s -> %s)" % [small_h, g.player1.rect_shape.size.y])
+			_assert(g.player1.sprite.texture.resource_path.ends_with("_big.png"), "BIG transform switched to dedicated _big sprite sheet")
+
+			g.player1.apply_powerup("fire")
+			_assert(g.player1.sprite.texture.resource_path.ends_with("_fire.png"), "FIRE transform switched to dedicated _fire sprite sheet")
+			g.player2.apply_powerup("ice")
+			_assert(g.player2.sprite.texture.resource_path.ends_with("_ice.png"), "P2 ICE transform switched independently to _ice sprite sheet")
+
+			# Verify REAL projectile node spawns when P1 fires FIRE and P2 fires ICE!
+			var pre_children: int = g.entities_node.get_child_count()
+			g.player1._shoot_projectile(0)
+			g.player2._shoot_projectile(1)
+			await get_tree().physics_frame
+			_assert(g.entities_node.get_child_count() >= pre_children + 2, "P1 Fire & P2 Ice ACTUALLY spawned real projectiles in entities_node!")
+
+			# Verify HUD badges & action button sync
+			_assert(g.player1.get_active_power_badges().size() >= 1, "HUD receives active P1 power-up badges")
+			await get_tree().physics_frame
+			_assert(g.touch_ui.p1_action_mode == "fire" and g.touch_ui.p2_action_mode == "ice", "TouchControls dynamically show FIRE for P1 & ICE for P2")
+
+			# Verify temporary power expiration restores original state!
+			g.player1.apply_powerup("speed")
+			g.player1.speed_timer = 0.01
+			g.player1._physics_process(0.05)
+			_assert(g.player1.speed_timer == 0.0, "Temporary Speed power expires cleanly back to normal speed")
+
 		if tgt.x == 3:
 			_assert(g.player1.in_water and g.player2.in_water, "W3-1 activates underwater swim physics")
 		if tgt.x == 5:

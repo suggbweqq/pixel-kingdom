@@ -33,6 +33,19 @@ for rel in [
 ]:
     check_file(rel)
 
+for hero in ["sir_pip", "lyra"]:
+    for form in ["small", "big", "fire", "ice"]:
+        check_file(f"assets/sprites/char_{hero}_{form}.png")
+    for pfx in ["", "_fire", "_ice"]:
+        check_file(f"assets/sprites/portrait_{hero}{pfx}.png")
+
+check_file("assets/sprites/hud_heart.png")
+check_file("assets/sprites/hud_clock.png")
+
+for wid in range(1, 9):
+    check_file(f"assets/backgrounds/bg_w{wid}_far.png")
+    check_file(f"assets/backgrounds/bg_w{wid}_mid.png")
+
 for pu in ["big", "fire", "ice", "star", "flight", "speed", "life", "shield", "jump"]:
     check_file(f"assets/sprites/pu_{pu}.png")
 
@@ -80,7 +93,7 @@ for dirpath, dirnames, filenames in os.walk(ROOT):
         fp = os.path.join(dirpath, fn)
         txt = open(fp, "r", encoding="utf-8", errors="ignore").read()
         for m in res_re.findall(txt):
-            if "%" in m or m.endswith("_"):
+            if "%" in m or m.endswith(("_", "_w")):
                 continue
             target = os.path.join(ROOT, m)
             if not os.path.exists(target):

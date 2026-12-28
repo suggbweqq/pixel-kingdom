@@ -32,9 +32,28 @@ func _ready() -> void:
 
 	var shape := CollisionShape2D.new()
 	var cs := CircleShape2D.new()
-	cs.radius = 8.0 if kind != "coin" else 7.0
+	cs.radius = 10.0 if kind != "coin" else 8.0
 	shape.shape = cs
 	add_child(shape)
+
+	# Subtle radiant glow ring behind power-ups & gems so they pop off the map!
+	if kind != "coin":
+		var glow := Polygon2D.new()
+		var pts := PackedVector2Array()
+		for i in range(12):
+			var a := (float(i) / 12.0) * TAU
+			pts.append(Vector2(cos(a) * 11.0, sin(a) * 11.0))
+		glow.polygon = pts
+		match kind:
+			"fire": glow.color = Color(1.0, 0.45, 0.12, 0.32)
+			"ice": glow.color = Color(0.32, 0.88, 1.0, 0.35)
+			"star": glow.color = Color(1.0, 0.92, 0.28, 0.40)
+			"life": glow.color = Color(0.28, 1.0, 0.48, 0.32)
+			"shield": glow.color = Color(0.32, 0.82, 1.0, 0.36)
+			"flight": glow.color = Color(0.85, 0.95, 1.0, 0.35)
+			"gem", "crown": glow.color = Color(1.0, 0.88, 0.28, 0.38)
+			_: glow.color = Color(1.0, 0.90, 0.55, 0.28)
+		add_child(glow)
 
 	sprite = Sprite2D.new()
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -95,7 +114,7 @@ func _on_body_entered(body: Node) -> void:
 		return
 	collected = true
 	var pid: int = int(body.get("player_id")) if "player_id" in body else 1
-	var game_root := get_parent()
+	var game_root: Node = GameState.get_game_root()
 
 	match kind:
 		"coin":

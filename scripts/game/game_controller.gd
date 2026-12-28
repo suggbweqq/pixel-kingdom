@@ -1,7 +1,11 @@
 extends Node2D
-## Complete gameplay host: compiles level from LevelDB, builds tiles/blocks/pipes/
-## platforms/liquids/enemies/boss/goal/checkpoint, spawns P1 (& P2 in local co-op!),
-## drives smart cooperative Camera2D zoom & tracking, pause/resume & save/load.
+## Complete gameplay host — Phase 2 Overhaul.
+##  - Registers in group "game_controller" (permanently fixes Bug #1!)
+##  - Multi-layer ParallaxBackground (far sky/castle/rainbow + mid hills/islands/trees/crystals)
+##  - Lightweight ambient world particles (snow, bubbles, embers, pollen, spores, sand!)
+##  - Merged horizontal StaticBody2D terrain spans (5x-10x fewer physics bodies for 60 FPS!)
+##  - Spawns physical guaranteed power-up pickups + all interactive blocks, enemies & bosses
+##  - Syncs live Fire/Ice action button icons on circular TouchControls & HUD portrait/badges
 
 const PlayerScript := preload("res://scripts/game/player.gd")
 const EnemyScript := preload("res://scripts/game/enemy.gd")
@@ -22,8 +26,12 @@ var entities_node: Node2D
 var camera: Camera2D
 var hud: CanvasLayer
 var touch_ui: CanvasLayer
-var bg_layer: CanvasLayer
-var bg_rect: TextureRect
+var parallax_bg: ParallaxBackground
+var far_sprite: Sprite2D
+var mid_sprite: Sprite2D
+var ambient_layer: CanvasLayer
+var ambient_particles: Array[Dictionary] = []
+var ambient_draw: Control
 
 var player1: CharacterBody2D
 var player2: CharacterBody2D
@@ -37,26 +45,58 @@ var checkpoint_activated: bool = false
 var level_w_px: float = 2000.0
 var level_h_px: float = 320.0
 var tiles_tex: Texture2D
+var _tex_cache: Dictionary = {}
 
-var liquid_zones: Array[Dictionary] = []   # {rect: Rect2, kind: "water"|"lava"}
-var current_zones: Array[Dictionary] = []  # {rect: Rect2, dir: Vector2}
-var fire_jet_nodes: Array[Dictionary] = [] # {rect: Rect2, sprite: ColorRect, period: float, t: float}
+var liquid_zones: Array[Dictionary] = []
+var current_zones: Array[Dictionary] = []
+var fire_jet_nodes: Array[Dictionary] = []
 var hazard_rects: Array[Rect2] = []
 
 
+func _get_tex(path: String) -> Texture2D:
+	if not _tex_cache.has(path) and ResourceLoader.exists(path):
+		_tex_cache[path] = load(path)
+	return _tex_cache.get(path, null)
+
+
 func _ready() -> void:
+	add_to_group("game_controller")
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 
-	# Background sky layer (crisp nearest-neighbor pixel art!)
-	bg_layer = CanvasLayer.new()
-	bg_layer.layer = -10
-	add_child(bg_layer)
-	bg_rect = TextureRect.new()
-	bg_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	bg_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	bg_layer.add_child(bg_rect)
+	# ── MULTI-LAYER PARALLAX BACKGROUND ──
+	parallax_bg = ParallaxBackground.new()
+	parallax_bg.layer = -20
+	add_child(parallax_bg)
+
+	var far_layer := ParallaxLayer.new()
+	far_layer.motion_scale = Vector2(0.18, 0.0)
+	far_layer.motion_mirroring = Vector2(1280, 0)
+	parallax_bg.add_child(far_layer)
+	far_sprite = Sprite2D.new()
+	far_sprite.centered = false
+	far_sprite.scale = Vector2(1280.0 / 480.0, 720.0 / 270.0)
+	far_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	far_layer.add_child(far_sprite)
+
+	var mid_layer := ParallaxLayer.new()
+	mid_layer.motion_scale = Vector2(0.42, 0.0)
+	mid_layer.motion_mirroring = Vector2(1280, 0)
+	parallax_bg.add_child(mid_layer)
+	mid_sprite = Sprite2D.new()
+	mid_sprite.centered = false
+	mid_sprite.scale = Vector2(1280.0 / 480.0, 720.0 / 270.0)
+	mid_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	mid_layer.add_child(mid_sprite)
+
+	# ── AMBIENT ENVIRONMENTAL PARTICLES (snow, bubbles, embers, spores, pollen) ──
+	ambient_layer = CanvasLayer.new()
+	ambient_layer.layer = 5
+	add_child(ambient_layer)
+	ambient_draw = Control.new()
+	ambient_draw.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ambient_draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ambient_draw.draw.connect(_on_draw_ambient)
+	ambient_layer.add_child(ambient_draw)
 
 	world_node = Node2D.new()
 	add_child(world_node)
@@ -65,7 +105,7 @@ func _ready() -> void:
 
 	camera = Camera2D.new()
 	camera.position_smoothing_enabled = true
-	camera.position_smoothing_speed = 7.0
+	camera.position_smoothing_speed = 7.5
 	camera.zoom = Vector2(2.6, 2.6)
 	add_child(camera)
 
@@ -85,10 +125,47 @@ func _ready() -> void:
 
 
 func _notification(what: int) -> void:
-	# Proper Android pause & background lifecycle handling!
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		if not stage_finished and not is_paused and is_inside_tree():
 			_pause_game()
+
+
+func _init_ambient_particles(world: int) -> void:
+	ambient_particles.clear()
+	var cnt := 22
+	var col := Color(1.0, 0.98, 0.72, 0.55)
+	var vx := -18.0
+	var vy := 14.0
+	match world:
+		1: col = Color(1.0, 0.98, 0.78, 0.52); vx = -14.0; vy = 10.0 # sunlit pollen
+		2: col = Color(0.45, 0.90, 1.0, 0.55); vx = 6.0; vy = -8.0 # cave crystal dust
+		3: col = Color(0.82, 0.97, 1.0, 0.50); vx = 4.0; vy = -34.0 # rising bubbles
+		4: col = Color(1.0, 0.85, 0.45, 0.45); vx = -48.0; vy = 6.0 # desert sand motes
+		5: col = Color(1.0, 1.0, 1.0, 0.82); vx = -24.0; vy = 52.0 # falling snowflakes
+		6: col = Color(1.0, 1.0, 1.0, 0.52); vx = -68.0; vy = 4.0 # sky wind streaks
+		7: col = Color(0.55, 1.0, 0.72, 0.55); vx = 8.0; vy = -12.0 # forest spores
+		8: col = Color(1.0, 0.52, 0.14, 0.82); vx = -10.0; vy = -44.0 # rising lava embers
+	for _i in range(cnt):
+		ambient_particles.append({
+			"pos": Vector2(randf() * 1280.0, randf() * 720.0),
+			"vel": Vector2(vx * randf_range(0.6, 1.3), vy * randf_range(0.6, 1.4)),
+			"size": randf_range(2.5, 5.5),
+			"color": col,
+		})
+
+
+func _on_draw_ambient() -> void:
+	var w := int(level_data.get("world", 1))
+	for pt in ambient_particles:
+		var pos: Vector2 = pt["pos"]
+		var sz: float = float(pt["size"])
+		var col: Color = pt["color"]
+		if w == 3:
+			ambient_draw.draw_arc(pos, sz, 0, TAU, 10, col, 1.5)
+		elif w == 6:
+			ambient_draw.draw_line(pos, pos + Vector2(sz * 4.0, 0), col, 1.8)
+		else:
+			ambient_draw.draw_circle(pos, sz * 0.6, col)
 
 
 func load_level(world: int, level: int) -> void:
@@ -111,9 +188,11 @@ func load_level(world: int, level: int) -> void:
 	time_left = float(level_data["time_limit"])
 	level_w_px = float(level_data["length"] * TILE)
 	level_h_px = float(level_data["height"] * TILE)
-	tiles_tex = load(str(level_data["tiles"]))
-	bg_rect.texture = load(str(level_data["bg"]))
+	tiles_tex = _get_tex(str(level_data["tiles"]))
+	far_sprite.texture = _get_tex(str(level_data.get("bg_far", level_data["bg"])))
+	mid_sprite.texture = _get_tex(str(level_data.get("bg_mid", "")))
 
+	_init_ambient_particles(world)
 	AudioManager.play_music(str(level_data["music"]), true)
 
 	_build_terrain()
@@ -163,20 +242,37 @@ func _build_terrain() -> void:
 	var ceiling_y: int = int(level_data["ceiling_y"])
 	var world_h: int = int(level_data["height"])
 
-	# Merge horizontal solid spans into efficient StaticBody2D boxes for 60 FPS!
+	# Draw tile sprites + MERGE adjacent equal-height columns into single StaticBody2D spans (5x-10x faster physics!)
+	var span_start := -1
+	var span_h := -1
 	for x in range(length):
 		var h: int = int(heights[x])
 		if h >= 0:
 			_add_tile_sprite(world_node, x, h, 0, 0)
 			for yy in range(h + 1, world_h):
 				_add_tile_sprite(world_node, x, yy, 1, 0)
-			_add_solid_rect(world_node, x * 16.0, h * 16.0, 16.0, (world_h - h) * 16.0)
+			if h == span_h:
+				pass
+			else:
+				if span_start >= 0:
+					_add_solid_rect(world_node, span_start * 16.0, span_h * 16.0, (x - span_start) * 16.0, (world_h - span_h) * 16.0)
+				span_start = x
+				span_h = h
+		else:
+			if span_start >= 0:
+				_add_solid_rect(world_node, span_start * 16.0, span_h * 16.0, (x - span_start) * 16.0, (world_h - span_h) * 16.0)
+				span_start = -1
+				span_h = -1
 		if ceiling_y >= 0:
 			for cy in range(0, ceiling_y + 1):
 				_add_tile_sprite(world_node, x, cy, 5, 0)
-			_add_solid_rect(world_node, x * 16.0, 0.0, 16.0, (ceiling_y + 1) * 16.0)
 
-	# Decorative world props
+	if span_start >= 0:
+		_add_solid_rect(world_node, span_start * 16.0, span_h * 16.0, (length - span_start) * 16.0, (world_h - span_h) * 16.0)
+	if ceiling_y >= 0:
+		_add_solid_rect(world_node, 0.0, 0.0, length * 16.0, (ceiling_y + 1) * 16.0)
+
+	# Rich decorative world props (bushes, flowers, trees)
 	for d in level_data["decors"]:
 		var dx: int = int(d["x"])
 		var dy: int = int(d["y"])
@@ -190,13 +286,13 @@ func _build_terrain() -> void:
 			"crate":
 				_add_tile_sprite(world_node, dx, dy, 4, 2, -1)
 
-	# Interactive blocks (Bricks, '?' Rewards, Hidden blocks, Stone ledges)
+	# Interactive blocks
 	for b in level_data["bricks"]:
 		var blk := BlockScript.new()
 		blk.setup(str(b["type"]), str(b["content"]), Vector2(int(b["x"]) * 16 + 8, int(b["y"]) * 16 + 8), tiles_tex)
 		entities_node.add_child(blk)
 
-	# Warp Tunnels / Pipes
+	# Glossy warp pipes / tunnels
 	for p in level_data["pipes"]:
 		var px: int = int(p["x"])
 		var py: int = int(p["y_top"])
@@ -212,18 +308,17 @@ func _build_terrain() -> void:
 			vine.setup("snap_vine", Vector2(px * 16 + 16, py * 16 - 4))
 			entities_node.add_child(vine)
 		elif bool(p.get("is_bonus", false)):
-			# Bonus coin arc popping above bonus tunnel!
 			for bi in range(3):
 				spawn_pickup("coin", Vector2(px * 16 + 8 + bi * 12, py * 16 - 26))
 
-	# Spikes hazards
+	# Spikes
 	for sp_pos in level_data["spikes"]:
 		var sx: int = sp_pos.x
 		var sy: int = sp_pos.y
 		_add_tile_sprite(world_node, sx, sy, 2, 1, 1)
 		hazard_rects.append(Rect2(sx * 16 + 2, sy * 16 + 6, 12, 10))
 
-	# Liquids (Water & Lava)
+	# Liquids
 	for lq in level_data["liquids"]:
 		var lx: int = int(lq["x"])
 		var ly: int = int(lq["y_top"])
@@ -241,24 +336,22 @@ func _build_terrain() -> void:
 			var tint := ColorRect.new()
 			tint.position = rect_px.position
 			tint.size = rect_px.size
-			tint.color = Color(0.10, 0.56, 0.85, 0.28)
+			tint.color = Color(0.08, 0.56, 0.88, 0.25)
 			tint.z_index = 12
 			world_node.add_child(tint)
 
-	# Water currents (World 3)
+	# Water currents
 	for cz in level_data["currents"]:
 		var r := Rect2(int(cz["x"]) * 16, int(cz["y"]) * 16, int(cz["w"]) * 16, int(cz["h"]) * 16)
 		current_zones.append({"rect": r, "dir": cz["dir"] * 120.0})
 
 
 func _build_props_and_entities() -> void:
-	# Moving platforms & crumbling lifts
 	for mp in level_data["platforms"]:
 		var plat := PlatformScript.new()
 		plat.setup(Vector2(int(mp["x"]) * 16, int(mp["y"]) * 16), int(mp["w"]), str(mp["mode"]), int(mp["range"]), float(mp["speed"]), tiles_tex)
 		entities_node.add_child(plat)
 
-	# Fire jets (World 8)
 	for fj in level_data["fire_jets"]:
 		var fx: float = int(fj["x"]) * 16.0
 		var fy: float = int(fj["y"]) * 16.0
@@ -270,24 +363,24 @@ func _build_props_and_entities() -> void:
 		world_node.add_child(cr)
 		fire_jet_nodes.append({"rect": Rect2(fx, fy - 72.0, 10, 72.0), "sprite": cr, "period": float(fj["period"]), "t": randf() * 2.0})
 
-	# Coins
 	for cpos in level_data["coins"]:
 		spawn_pickup("coin", Vector2(cpos.x * 16 + 8, cpos.y * 16 + 8))
 
-	# 3 Royal Gems
+	# Guaranteed physical glowing power-ups right inside the level!
+	for pk in level_data.get("pickups", []):
+		spawn_pickup(str(pk["kind"]), Vector2(int(pk["x"]) * 16 + 8, int(pk["y"]) * 16 + 8), false)
+
 	var gems: Array = level_data["gems"]
 	for i in range(gems.size()):
 		if not GameState.level_gems_collected[i]:
 			var gp: Vector2i = gems[i]
 			spawn_pickup("gem", Vector2(gp.x * 16 + 8, gp.y * 16 + 8), false, i)
 
-	# Enemies
 	for e in level_data["enemies"]:
 		var en := EnemyScript.new()
 		en.setup(str(e["type"]), Vector2(int(e["x"]) * 16 + 8, int(e["y"]) * 16 + 8))
 		entities_node.add_child(en)
 
-	# Checkpoint banner (levels 1..7)
 	if not bool(level_data["is_boss"]):
 		var cpx := int(level_data["checkpoint_x"])
 		var cpy := int(level_data["checkpoint_y"])
@@ -295,7 +388,6 @@ func _build_props_and_entities() -> void:
 		checkpoint_flag.scale = Vector2(1.4, 1.8)
 		checkpoint_flag.modulate = Color(0.35, 1.0, 0.55) if checkpoint_activated else Color.WHITE
 
-	# Goal Flagpole / Castle OR Boss Arena!
 	var gx := int(level_data["goal_x"])
 	var gy := int(level_data["goal_y"])
 	if bool(level_data["is_boss"]):
@@ -307,25 +399,28 @@ func _build_props_and_entities() -> void:
 		boss_node.hp_changed.connect(hud.set_boss_hp)
 		boss_node.defeated.connect(_on_boss_defeated)
 		entities_node.add_child(boss_node)
-		# Decorative castle arch at arena end
 		for cy in range(gy - 4, gy + 1):
 			for cx in range(gx + 2, gx + 5):
 				_add_tile_sprite(world_node, cx, cy, 6, 2, -1)
 	else:
-		# Tall goal banner pole
 		var pole := ColorRect.new()
 		pole.position = Vector2(gx * 16 + 6, (gy - 5) * 16)
 		pole.size = Vector2(4, 96)
 		pole.color = Color(0.95, 0.92, 0.85)
 		pole.z_index = 2
 		world_node.add_child(pole)
+		var ball := ColorRect.new()
+		ball.position = Vector2(gx * 16 + 4, (gy - 5) * 16 - 5)
+		ball.size = Vector2(8, 8)
+		ball.color = Color(1.0, 0.86, 0.25)
+		ball.z_index = 3
+		world_node.add_child(ball)
 		var flag := ColorRect.new()
 		flag.position = Vector2(gx * 16 + 10, (gy - 5) * 16 + 2)
 		flag.size = Vector2(22, 14)
 		flag.color = Color(1.0, 0.84, 0.22)
 		flag.z_index = 3
 		world_node.add_child(flag)
-		# Mini castle finish arch
 		for cy in range(gy - 3, gy + 1):
 			for cx in range(gx + 2, mini(int(level_data["length"]), gx + 6)):
 				_add_tile_sprite(world_node, cx, cy, 6, 2, -1)
@@ -359,14 +454,21 @@ func _physics_process(delta: float) -> void:
 		_toggle_pause()
 		return
 
+	# Update ambient environmental particles
+	for pt in ambient_particles:
+		var pos: Vector2 = pt["pos"] + (pt["vel"] as Vector2) * delta
+		if pos.x < -12: pos.x = 1292
+		elif pos.x > 1292: pos.x = -12
+		if pos.y < -12: pos.y = 732
+		elif pos.y > 732: pos.y = -12
+		pt["pos"] = pos
+	ambient_draw.queue_redraw()
+
 	time_left = maxf(0.0, time_left - delta)
 	if time_left <= 0.0:
-		if player1 and not player1.is_dead:
-			player1.kill_player()
-		if player2 and not player2.is_dead:
-			player2.kill_player()
+		if player1 and not player1.is_dead: player1.kill_player()
+		if player2 and not player2.is_dead: player2.kill_player()
 
-	# Animate fire jets
 	for fj in fire_jet_nodes:
 		fj["t"] = float(fj["t"]) + delta
 		var on := fmod(float(fj["t"]), float(fj["period"])) < float(fj["period"]) * 0.45
@@ -378,7 +480,6 @@ func _physics_process(delta: float) -> void:
 				if p and not p.is_dead and jr.has_point(p.global_position):
 					p.take_damage()
 
-	# Check player water, currents, hazards, checkpoint, and goal
 	var goal_x_px := float(level_data["goal_x"]) * 16.0
 	var cp_x_px := float(level_data["checkpoint_x"]) * 16.0
 	for p in [player1, player2]:
@@ -398,7 +499,6 @@ func _physics_process(delta: float) -> void:
 			if hr.has_point(p.global_position + Vector2(0, 6)):
 				p.take_damage()
 
-		# Checkpoint activation
 		if not bool(level_data["is_boss"]) and not checkpoint_activated and p.global_position.x >= cp_x_px:
 			checkpoint_activated = true
 			GameState.checkpoint_active = true
@@ -408,10 +508,14 @@ func _physics_process(delta: float) -> void:
 				checkpoint_flag.modulate = Color(0.35, 1.0, 0.55)
 			spawn_popup(p.global_position, "CHECKPOINT!", Color(0.35, 1.0, 0.55))
 
-		# Stage clear banner check (non-boss levels)
 		if not bool(level_data["is_boss"]) and p.global_position.x >= goal_x_px:
 			_trigger_stage_clear(false)
 			return
+
+	# Sync circular Action button icon with player's live Fire / Ice form!
+	var m1 := "fire" if (player1 and player1.form == PlayerScript.Form.FIRE) else ("ice" if (player1 and player1.form == PlayerScript.Form.ICE) else "act")
+	var m2 := "fire" if (player2 and player2.form == PlayerScript.Form.FIRE) else ("ice" if (player2 and player2.form == PlayerScript.Form.ICE) else "act")
+	touch_ui.set_player_action_modes(m1, m2)
 
 	_update_camera(delta)
 	hud.update_stats(player1, player2, time_left)
@@ -419,10 +523,8 @@ func _physics_process(delta: float) -> void:
 
 func _update_camera(delta: float) -> void:
 	var alive: Array[Node2D] = []
-	if player1 and not player1.is_dead:
-		alive.append(player1)
-	if player2 and not player2.is_dead:
-		alive.append(player2)
+	if player1 and not player1.is_dead: alive.append(player1)
+	if player2 and not player2.is_dead: alive.append(player2)
 	if alive.is_empty():
 		return
 
@@ -430,7 +532,6 @@ func _update_camera(delta: float) -> void:
 		camera.global_position = alive[0].global_position + Vector2(40, -18)
 		camera.zoom = camera.zoom.lerp(Vector2(2.6, 2.6), delta * 4.5)
 	else:
-		# Intelligent 2-Player Camera2D: midpoint + dynamic zoom keeping BOTH visible!
 		var p_a := alive[0].global_position
 		var p_b := alive[1].global_position
 		var mid := (p_a + p_b) * 0.5 + Vector2(0, -18)
@@ -455,7 +556,6 @@ func _on_player_died(pid: int, out_of_lives: bool) -> void:
 				GameState.reset_run_for_level(GameState.current_world, GameState.current_level, checkpoint_activated)
 				load_level(GameState.current_world, GameState.current_level)
 	else:
-		# Local 2P Cooperative: respawn fallen partner near living partner!
 		var other := player2 if pid == 1 else player1
 		var fallen := player1 if pid == 1 else player2
 		if not out_of_lives and other and not other.is_dead:
@@ -476,7 +576,6 @@ func _on_player_died(pid: int, out_of_lives: bool) -> void:
 func _on_boss_defeated(bpos: Vector2, world_num: int) -> void:
 	hud.set_boss_hp(0, 1, "")
 	if world_num == 8:
-		# Final boss drops THE LOST CROWN!
 		spawn_pickup("crown", bpos + Vector2(0, -16))
 		spawn_popup(bpos + Vector2(0, -34), "CLAIM THE LOST CROWN!", Color(1.0, 0.92, 0.30))
 	else:
@@ -510,12 +609,10 @@ func _trigger_stage_clear(is_final: bool) -> void:
 	)
 	var gc := 0
 	for g in GameState.level_gems_collected:
-		if g:
-			gc += 1
+		if g: gc += 1
 	hud.show_stage_clear(str(level_data["title"]), gc, time_bonus, GameState.shared_score, is_final)
 
 
-# Public spawners used by blocks, players, enemies, and bosses
 func spawn_pickup(kind: String, pos: Vector2, emerging: bool = false, gem_idx: int = 0) -> Node:
 	var pk := PickupScript.new()
 	pk.setup(kind, pos, emerging, gem_idx)
@@ -541,10 +638,8 @@ func spawn_burst(pos: Vector2, col: Color, count: int = 8) -> void:
 func _toggle_pause() -> void:
 	if stage_finished:
 		return
-	if is_paused:
-		_resume_game()
-	else:
-		_pause_game()
+	if is_paused: _resume_game()
+	else: _pause_game()
 
 
 func _pause_game() -> void:

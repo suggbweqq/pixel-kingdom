@@ -216,6 +216,7 @@ func build_level(world: int, level: int) -> Dictionary:
 	var spikes: Array[Vector2i] = []
 	var liquids: Array[Dictionary] = []       # {x, y_top, w, kind:"water"|"lava"}
 	var decors: Array[Dictionary] = []        # {x, y, kind}
+	var pickups: Array[Dictionary] = []       # {kind, x, y} physical guaranteed power-ups!
 	var fire_jets: Array[Dictionary] = []     # {x, y, period}
 	var currents: Array[Dictionary] = []      # {x, y, w, h, dir}
 	var ceiling_y: int = -1
@@ -475,6 +476,28 @@ func build_level(world: int, level: int) -> Dictionary:
 	if winfo["water_level"]:
 		liquids.append({"x": 0, "y_top": 3, "w": length, "kind": "water"})
 
+	# Ensure lively trees, bushes & flowers along solid ground so no map feels empty!
+	for dx in range(2, length - 4, 7):
+		if heights[dx] > 0 and rng.randf() < 0.72:
+			var r := rng.randf()
+			var dkind := "crate" if r < 0.35 else ("flower" if r < 0.72 else "bush")
+			decors.append({"x": dx, "y": heights[dx] - 1, "kind": dkind})
+
+	# Place visible, collectible physical power-ups right in the level!
+	# W1-1 showcases Big, Fire, Ice, and Shield right along the path so players experience transformations immediately.
+	if world == 1 and level == 1:
+		pickups.append({"kind": "big", "x": 8, "y": base_floor - 2})
+		pickups.append({"kind": "fire", "x": 22, "y": maxi(8, heights[22] if heights[22] > 0 else base_floor) - 2})
+		pickups.append({"kind": "ice", "x": 40, "y": maxi(8, heights[40] if heights[40] > 0 else base_floor) - 2})
+		pickups.append({"kind": "shield", "x": 58, "y": maxi(8, heights[58] if heights[58] > 0 else base_floor) - 2})
+		pickups.append({"kind": "star", "x": 74, "y": maxi(8, heights[74] if heights[74] > 0 else base_floor) - 2})
+	else:
+		var spots := [10, clampi(length / 3, 18, boss_arena_start - 18), clampi(length * 2 / 3, 30, boss_arena_start - 8)]
+		for si in range(spots.size()):
+			var px: int = spots[si]
+			var py: int = (heights[px] if heights[px] > 0 else base_floor) - 2
+			pickups.append({"kind": POWERUP_POOL[(power_idx + si * 2) % POWERUP_POOL.size()], "x": px, "y": py})
+
 	# Compute deterministic layout fingerprint hash so QA verifies 64/64 unique layouts!
 	var fp := "%d-%d|%s|%d|" % [world, level, archetype, length]
 	for h in heights:
@@ -501,6 +524,7 @@ func build_level(world: int, level: int) -> Dictionary:
 		"spikes": spikes,
 		"liquids": liquids,
 		"decors": decors,
+		"pickups": pickups,
 		"fire_jets": fire_jets,
 		"currents": currents,
 		"checkpoint_x": cp_x,
@@ -513,6 +537,8 @@ func build_level(world: int, level: int) -> Dictionary:
 		"time_limit": 240 + world * 20,
 		"tiles": winfo["tiles"],
 		"bg": winfo["bg"],
+		"bg_far": "res://assets/backgrounds/bg_w%d_far.png" % world,
+		"bg_mid": "res://assets/backgrounds/bg_w%d_mid.png" % world,
 		"music": "music_boss" if is_boss else winfo["music"],
 		"friction": winfo["friction"],
 		"gravity_mult": winfo["gravity_mult"],

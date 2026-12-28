@@ -140,7 +140,14 @@ func get_char_stats(char_id: String) -> Dictionary:
 		return {
 			"name": "LYRA",
 			"title": "Forest Alchemist",
-			"sheet": "res://assets/sprites/char_lyra.png",
+			"sheet": "res://assets/sprites/char_lyra_small.png",
+			"sheet_small": "res://assets/sprites/char_lyra_small.png",
+			"sheet_big": "res://assets/sprites/char_lyra_big.png",
+			"sheet_fire": "res://assets/sprites/char_lyra_fire.png",
+			"sheet_ice": "res://assets/sprites/char_lyra_ice.png",
+			"portrait": "res://assets/sprites/portrait_lyra.png",
+			"portrait_fire": "res://assets/sprites/portrait_lyra_fire.png",
+			"portrait_ice": "res://assets/sprites/portrait_lyra_ice.png",
 			"speed_mult": 1.0,
 			"jump_mult": 1.06,
 			"swim_mult": 1.15,
@@ -150,10 +157,25 @@ func get_char_stats(char_id: String) -> Dictionary:
 	return {
 		"name": "SIR PIP",
 		"title": "Royal Squire",
-		"sheet": "res://assets/sprites/char_sir_pip.png",
+		"sheet": "res://assets/sprites/char_sir_pip_small.png",
+		"sheet_small": "res://assets/sprites/char_sir_pip_small.png",
+		"sheet_big": "res://assets/sprites/char_sir_pip_big.png",
+		"sheet_fire": "res://assets/sprites/char_sir_pip_fire.png",
+		"sheet_ice": "res://assets/sprites/char_sir_pip_ice.png",
+		"portrait": "res://assets/sprites/portrait_sir_pip.png",
+		"portrait_fire": "res://assets/sprites/portrait_sir_pip_fire.png",
+		"portrait_ice": "res://assets/sprites/portrait_sir_pip_ice.png",
 		"speed_mult": 1.06,
 		"jump_mult": 1.0,
 		"swim_mult": 1.0,
 		"accent": Color(0.24, 0.62, 1.0),
 		"perk": "Fast Sprint & Feather Glide"
 	}
+
+
+func get_game_root() -> Node:
+	## Always resolves the active GameController node (fixes entities_node parent bug!).
+	var tree := get_tree()
+	if tree == null:
+		return null
+	return tree.get_first_node_in_group("game_controller")

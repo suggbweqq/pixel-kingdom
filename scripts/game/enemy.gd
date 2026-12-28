@@ -133,7 +133,7 @@ func _physics_process(delta: float) -> void:
 			shoot_timer -= delta
 			if shoot_timer <= 0.0:
 				shoot_timer = 2.6
-				var gp := get_parent()
+				var gp: Node = GameState.get_game_root()
 				if gp and gp.has_method("spawn_projectile"):
 					gp.spawn_projectile(2, global_position + Vector2(-8, 0), Vector2(-110, 0), 0)
 		_:
@@ -215,7 +215,7 @@ func _detonate() -> void:
 	if dead:
 		return
 	AudioManager.play_sfx("bomb_boom")
-	var gp := get_parent()
+	var gp: Node = GameState.get_game_root()
 	if gp and gp.has_method("spawn_burst"):
 		gp.spawn_burst(global_position, Color(1.0, 0.52, 0.15), 14)
 	# Damage nearby players within blast radius
@@ -232,7 +232,7 @@ func die(killer_pid: int = 1, points: int = 150) -> void:
 	dead = true
 	GameState.add_score(points, killer_pid)
 	AudioManager.play_sfx("stomp")
-	var gp := get_parent()
+	var gp: Node = GameState.get_game_root()
 	if gp and gp.has_method("spawn_burst"):
 		gp.spawn_burst(global_position, Color(1.0, 0.9, 0.45), 8)
 		gp.spawn_popup(global_position, "+%d" % points, Color(1.0, 0.95, 0.55))

@@ -112,7 +112,7 @@ func _on_area_entered(area: Area2D) -> void:
 
 
 func _spawn_puff() -> void:
-	var parent := get_parent()
+	var parent: Node = GameState.get_game_root()
 	if parent and parent.has_method("spawn_burst"):
 		var col := Color(1.0, 0.5, 0.15) if kind == Kind.FIRE else (Color(0.4, 0.9, 1.0) if kind == Kind.ICE else Color(0.8, 0.35, 1.0))
 		parent.spawn_burst(global_position, col, 6)
