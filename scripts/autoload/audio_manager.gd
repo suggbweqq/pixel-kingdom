@@ -39,7 +39,7 @@ func _load_wav(path: String, loop: bool) -> AudioStream:
 		st.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		st.loop_begin = 0
 		# Approximate end safely from data size (16-bit mono)
-		var samples_cnt := st.data.size() / 2
+		var samples_cnt: int = int(st.data.size() / 2)
 		if samples_cnt > 0:
 			st.loop_end = samples_cnt
 	return st

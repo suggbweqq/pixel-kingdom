@@ -158,7 +158,7 @@ func _on_player_contact(body: Node) -> void:
 		take_boss_damage(1, pid, false)
 		body.bounce_off_enemy()
 		return
-	var stomp := body.velocity.y > 0.0 and body.global_position.y < global_position.y - 12.0
+	var stomp: bool = body.velocity.y > 0.0 and body.global_position.y < global_position.y - 12.0
 	if stomp:
 		body.bounce_off_enemy()
 		take_boss_damage(1, pid, false)
