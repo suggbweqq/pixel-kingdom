@@ -94,9 +94,15 @@ func on_hit_from_below(player: Node) -> void:
 		if gp and gp.has_method("spawn_burst"):
 			gp.spawn_burst(global_position + Vector2(0, -12), Color(1.0, 0.9, 0.3), 5)
 	else:
+		# Classic sequential progression rule:
+		# A 'fire' block spawns a Mushroom ("big") when hit by a Small Form player,
+		# and spawns a Fire Flower ("fire") when hit by a Big or Fire Form player!
+		var spawn_item := content
+		if content == "fire" and player.has_method("is_big_or_higher") and not player.is_big_or_higher():
+			spawn_item = "big"
 		AudioManager.play_sfx("powerup_spawn")
 		if gp and gp.has_method("spawn_pickup"):
-			gp.spawn_pickup(content, global_position + Vector2(0, -18), true)
+			gp.spawn_pickup(spawn_item, global_position + Vector2(0, -18), true)
 
 
 func _bounce() -> void:

@@ -7,8 +7,24 @@ const TILE := 16
 const WORLD_HEIGHT := 20 # tiles (y=0 top .. y=19 bottom)
 
 const POWERUP_POOL := [
-	"big", "fire", "ice", "star", "flight", "speed", "life", "shield", "jump"
+	"big", "fire", "shield"
 ]
+
+func get_level_powerup_plan(world: int, level: int) -> Array[String]:
+	## Deterministic, balanced, level-specific power-up table (NO random spam!).
+	## Classic progression: Mushroom ("big") first, Fire Flower ("fire") once Big,
+	## optional temporary Shield ("shield") only at designed reward locations.
+	if world == 1 and level == 1:
+		return ["big", "big", "fire"] # 2 Mushrooms + 1 context-aware Fire Flower (hidden 1-Up separately!)
+	if world == 1 and level == 2:
+		return ["big", "fire", "shield"] # Progression + 1 deliberately placed Shield reward!
+	if level == 8:
+		return ["big", "fire", "shield"] # Boss citadel supply blocks!
+	if level % 3 == 0:
+		return ["big", "fire", "shield"]
+	if level % 2 == 0:
+		return ["big", "fire"]
+	return ["big", "big", "fire"]
 
 const WORLDS := {
 	1: {
@@ -231,9 +247,14 @@ func build_level(world: int, level: int) -> Dictionary:
 	var x := 12
 
 	var enemy_roster: Array = winfo["enemies"]
-	var power_idx := (world + level) % POWERUP_POOL.size()
-	var guaranteed_pu: String = POWERUP_POOL[power_idx]
-	var secondary_pu: String = POWERUP_POOL[(power_idx + 3) % POWERUP_POOL.size()]
+	var pu_plan: Array[String] = get_level_powerup_plan(world, level)
+	var pu_cursor: int = 0
+	var next_plan_pu := func() -> String:
+		if pu_cursor < pu_plan.size():
+			var p: String = pu_plan[pu_cursor]
+			pu_cursor += 1
+			return p
+		return "coin"
 
 	# Generate varied architectural segments strictly tailored by world & level seed!
 	var seg_i := 0
@@ -268,7 +289,7 @@ func build_level(world: int, level: int) -> Dictionary:
 				var pu_slot := rng.randi_range(1, maxi(1, seg_w - 3))
 				for i in range(1, seg_w - 2):
 					if i == pu_slot:
-						bricks.append({"x": x + i, "y": by, "type": "reward", "content": guaranteed_pu if seg_i == 0 else secondary_pu})
+						bricks.append({"x": x + i, "y": by, "type": "reward", "content": next_plan_pu.call()})
 					elif i % 3 == 0:
 						bricks.append({"x": x + i, "y": by, "type": "reward", "content": "coin"})
 					else:
@@ -372,7 +393,7 @@ func build_level(world: int, level: int) -> Dictionary:
 				for i in range(2, seg_w - 2):
 					bricks.append({"x": x + i, "y": uy, "type": "stone" if i % 3 == 0 else "brick", "content": ""})
 					coins.append(Vector2i(x + i, uy - 2))
-				bricks.append({"x": x + seg_w / 2, "y": uy - 3, "type": "reward", "content": POWERUP_POOL[(power_idx + seg_i) % POWERUP_POOL.size()]})
+				bricks.append({"x": x + seg_w / 2, "y": uy - 3, "type": "reward", "content": next_plan_pu.call()})
 				# Stepping stones to reach upper island
 				bricks.append({"x": x + 1, "y": h - 3, "type": "brick", "content": ""})
 				enemies.append({"type": enemy_roster[rng.randi_range(0, enemy_roster.size() - 1)], "x": x + 4, "y": h - 1})
@@ -391,7 +412,7 @@ func build_level(world: int, level: int) -> Dictionary:
 					bricks.append({"x": x + 3, "y": yy, "type": "secret_brick" if yy == h - 2 else "brick", "content": ""})
 				for i in range(4, seg_w - 2):
 					coins.append(Vector2i(x + i, h - 2))
-				bricks.append({"x": x + seg_w / 2, "y": h - 4, "type": "reward", "content": POWERUP_POOL[(world * 2 + seg_i) % POWERUP_POOL.size()]})
+				bricks.append({"x": x + seg_w / 2, "y": h - 4, "type": "reward", "content": next_plan_pu.call()})
 				if world >= 2 and rng.randf() < 0.7:
 					spikes.append(Vector2i(x + seg_w - 2, h - 1))
 				decors.append({"x": x + 1, "y": h - 1, "kind": "crate"})
@@ -406,7 +427,7 @@ func build_level(world: int, level: int) -> Dictionary:
 				# Coral pillars
 				bricks.append({"x": x + 3, "y": h - 3, "type": "stone", "content": ""})
 				bricks.append({"x": x + 3, "y": h - 4, "type": "stone", "content": ""})
-				bricks.append({"x": x + 7, "y": h - 5, "type": "reward", "content": secondary_pu})
+				bricks.append({"x": x + 7, "y": h - 5, "type": "reward", "content": next_plan_pu.call()})
 				currents.append({"x": x + 1, "y": 5, "w": seg_w - 2, "h": 8, "dir": Vector2(1.0 if seg_i % 2 == 0 else -0.8, -0.2)})
 				for i in range(2, seg_w - 2, 2):
 					coins.append(Vector2i(x + i, h - 6 + (i % 3)))
@@ -455,8 +476,8 @@ func build_level(world: int, level: int) -> Dictionary:
 		bricks.append({"x": boss_arena_start + 17, "y": base_floor - 4, "type": "stone", "content": ""})
 		bricks.append({"x": boss_arena_start + 18, "y": base_floor - 4, "type": "stone", "content": ""})
 		bricks.append({"x": boss_arena_start + 19, "y": base_floor - 4, "type": "stone", "content": ""})
-		# Supply power-up block before boss!
-		bricks.append({"x": boss_arena_start - 2, "y": base_floor - 4, "type": "reward", "content": "fire" if world % 2 == 1 else "ice"})
+		# Balanced boss arena supply blocks: 1 Mushroom/Fire Flower (context-aware) + 1 Shield!
+		bricks.append({"x": boss_arena_start - 2, "y": base_floor - 4, "type": "reward", "content": "fire"})
 		bricks.append({"x": boss_arena_start + 12, "y": base_floor - 6, "type": "reward", "content": "shield"})
 
 	# Guarantee lively enemy pacing (at least 4 + world/2 enemies on solid ground)
@@ -483,20 +504,15 @@ func build_level(world: int, level: int) -> Dictionary:
 			var dkind := "crate" if r < 0.35 else ("flower" if r < 0.72 else "bush")
 			decors.append({"x": dx, "y": heights[dx] - 1, "kind": dkind})
 
-	# Place visible, collectible physical power-ups right in the level!
-	# W1-1 showcases Big, Fire, Ice, and Shield right along the path so players experience transformations immediately.
-	if world == 1 and level == 1:
-		pickups.append({"kind": "big", "x": 8, "y": base_floor - 2})
-		pickups.append({"kind": "fire", "x": 22, "y": maxi(8, heights[22] if heights[22] > 0 else base_floor) - 2})
-		pickups.append({"kind": "ice", "x": 40, "y": maxi(8, heights[40] if heights[40] > 0 else base_floor) - 2})
-		pickups.append({"kind": "shield", "x": 58, "y": maxi(8, heights[58] if heights[58] > 0 else base_floor) - 2})
-		pickups.append({"kind": "star", "x": 74, "y": maxi(8, heights[74] if heights[74] > 0 else base_floor) - 2})
-	else:
-		var spots := [10, clampi(length / 3, 18, boss_arena_start - 18), clampi(length * 2 / 3, 30, boss_arena_start - 8)]
-		for si in range(spots.size()):
-			var px: int = spots[si]
-			var py: int = (heights[px] if heights[px] > 0 else base_floor) - 2
-			pickups.append({"kind": POWERUP_POOL[(power_idx + si * 2) % POWERUP_POOL.size()], "x": px, "y": py})
+	# Balanced deterministic level-specific power-up blocks!
+	# Never flood W1-1 with random open pickups; ensure every planned item exists in its block!
+	var ensured_idx := pu_cursor
+	while ensured_idx < pu_plan.size():
+		var item: String = pu_plan[ensured_idx]
+		ensured_idx += 1
+		var bx := clampi(14 + ensured_idx * 22, 14, boss_arena_start - 8)
+		var bh := heights[bx] if heights[bx] > 0 else base_floor
+		bricks.append({"x": bx, "y": bh - 4, "type": "reward", "content": item})
 
 	# Compute deterministic layout fingerprint hash so QA verifies 64/64 unique layouts!
 	var fp := "%d-%d|%s|%d|" % [world, level, archetype, length]

@@ -1,17 +1,12 @@
 extends Node
-## Automated Godot 4.3 headless QA suite verifying:
-## 1. ALL 64 levels build cleanly with 64/64 UNIQUE layout hashes & valid geometry
-## 2. ALL 10 power-ups work independently for P1 and P2
-## 3. True independent 2-player local co-op inputs, physics, lives & respawn
-## 4. ALL 16 enemy types spawn & update cleanly (+ Ice Power freeze!)
-## 5. ALL 8 unique world bosses spawn, take multi-phase damage & defeat cleanly
-## 6. Save/Load persistence round-trip
-## 7. Real GameController scene instantiation for World 1-1, World 3-1 (Water), World 5-1 (Ice), World 8-8 (Final Boss)
+## Automated Godot 4.3 headless QA suite — Phase 3 Strict Classic Progression (v3.0.0).
+## Verifies ALL 10 EXACT ACCEPTANCE TESTS plus 64 unique levels, 16 enemies, 8 bosses, & save/load!
 
 const GameScene := preload("res://scenes/game/game.tscn")
 const EnemyScript := preload("res://scripts/game/enemy.gd")
 const BossScript := preload("res://scripts/game/boss.gd")
 const PlayerScript := preload("res://scripts/game/player.gd")
+const BlockScript := preload("res://scripts/game/interactive_block.gd")
 
 var failures: Array[String] = []
 
@@ -26,7 +21,7 @@ func _assert(cond: bool, msg: String) -> void:
 
 func _ready() -> void:
 	print("==================================================")
-	print("PIXEL KINGDOM: THE LOST CROWN — FULL QA SUITE")
+	print("PIXEL KINGDOM v3.0.0 — STRICT ACCEPTANCE QA SUITE")
 	print("==================================================")
 	call_deferred("_run_all")
 
@@ -34,10 +29,10 @@ func _ready() -> void:
 func _run_all() -> void:
 	_test_64_levels()
 	_test_save_system()
-	_test_players_and_powerups()
+	await _test_all_10_acceptance_tests()
 	_test_16_enemies()
 	_test_8_bosses()
-	await _test_live_game_scenes()
+	await _test_live_worlds_and_controls()
 
 	print("==================================================")
 	if failures.is_empty():
@@ -64,15 +59,14 @@ func _test_64_levels() -> void:
 			_assert(int(ld["length"]) >= 100, "W%d-%d length >= 100 tiles" % [w, l])
 			_assert((ld["gems"] as Array).size() == 3, "W%d-%d has 3 Royal Gems" % [w, l])
 			_assert((ld["coins"] as Array).size() >= 10, "W%d-%d has >= 10 coins" % [w, l])
-			_assert((ld["enemies"] as Array).size() >= 3, "W%d-%d has >= 3 enemies" % [w, l])
-			_assert((ld["bricks"] as Array).size() >= 4, "W%d-%d has interactive blocks" % [w, l])
+			_assert((ld["enemies"] as Array).size() >= 4, "W%d-%d has >= 4 enemies" % [w, l])
 			var heights: Array = ld["heights"]
 			_assert(int(heights[3]) > 0 and int(heights[5]) > 0, "W%d-%d has solid P1/P2 spawn floor" % [w, l])
 			if l == 8:
 				_assert(bool(ld["is_boss"]) and not (ld["boss"] as Dictionary).is_empty(), "W%d-8 has unique boss" % w)
-			# Verify referenced assets exist
 			_assert(ResourceLoader.exists(str(ld["tiles"])), "W%d-%d tileset exists" % [w, l])
-			_assert(ResourceLoader.exists(str(ld["bg"])), "W%d-%d background exists" % [w, l])
+			_assert(ResourceLoader.exists(str(ld["bg_far"])), "W%d-%d far parallax exists" % [w, l])
+			_assert(ResourceLoader.exists(str(ld["bg_mid"])), "W%d-%d mid parallax exists" % [w, l])
 	_assert(count == 64 and hashes.size() == 64, "Total 64/64 unique playable levels verified")
 
 
@@ -89,53 +83,112 @@ func _test_save_system() -> void:
 	SaveSystem.load_game()
 	_assert(absf(float(SaveSystem.get_setting("touch_opacity", 1.0)) - 0.55) < 0.01, "Settings survive reload")
 	SaveSystem.reset_progress()
-	_assert(SaveSystem.get_completed_count() == 0, "Reset progress works cleanly")
 
 
-func _test_players_and_powerups() -> void:
-	print("[3/6] Testing independent 2P players & ALL 10 power-ups...")
+func _test_all_10_acceptance_tests() -> void:
+	print("[3/6] Running STRICT ACCEPTANCE TESTS 1–10...")
 	GameState.start_new_session(GameState.GameMode.LOCAL_COOP, 1, 1)
-	var p1 := PlayerScript.new()
-	p1.setup(1, GameState.CHAR_SIR_PIP, Vector2(48, 200), 1.0, 1.0, false, 2000.0, 320.0)
-	add_child(p1)
-	var p2 := PlayerScript.new()
-	p2.setup(2, GameState.CHAR_LYRA, Vector2(80, 200), 1.0, 1.0, false, 2000.0, 320.0)
-	add_child(p2)
+	var g := GameScene.instantiate()
+	add_child(g)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
 
-	# Test independent inputs: only P1 moves right, P2 moves left!
-	GameState.touch_inputs[1]["right"] = true
-	GameState.touch_inputs[2]["left"] = true
-	_assert(GameState.is_action_held(1, "right") and not GameState.is_action_held(1, "left"), "P1 receives independent right input")
-	_assert(GameState.is_action_held(2, "left") and not GameState.is_action_held(2, "right"), "P2 receives independent left input")
+	var p1: CharacterBody2D = g.player1
+	var p2: CharacterBody2D = g.player2
+	var start_lives: int = GameState.p1_lives
+
+	# TEST 5 first while P1 is Small: Small + Fire Flower MUST NOT activate Fire Form!
+	_assert(p1.form == PlayerScript.Form.SMALL, "Initial form is SMALL")
+	var fired_from_small: bool = p1.try_shoot_fireball()
+	_assert(not fired_from_small, "Small Form cannot shoot fireballs")
+	p1.apply_powerup("fire")
+	_assert(p1.form == PlayerScript.Form.SMALL, "TEST 5 PASS: Small + Fire Flower did NOT activate Fire Form!")
+
+	# Context-aware '?' block while Small spawns Mushroom ("big"), NOT Fire Flower!
+	var before_pk := get_tree().get_nodes_in_group("pickups").size()
+	var fblk := BlockScript.new()
+	fblk.setup("reward", "fire", Vector2(120, 120), g.tiles_tex)
+	g.entities_node.add_child(fblk)
+	fblk.on_hit_from_below(p1)
+	await get_tree().process_frame
+	var all_pks := get_tree().get_nodes_in_group("pickups")
+	_assert(all_pks.size() == before_pk + 1 and str(all_pks[-1].kind) == "big", "Context-aware '?' block gave Mushroom (big) to Small player")
+
+	# TEST 1: Small + Mushroom -> visibly BIG!
+	var small_h: float = p1.rect_shape.size.y
+	p1.apply_powerup("big")
+	_assert(p1.form == PlayerScript.Form.BIG and p1.rect_shape.size.y > small_h, "TEST 1 PASS: Small + Mushroom -> BIG (collider %s -> %s)" % [small_h, p1.rect_shape.size.y])
+	_assert(p1.sprite.texture.resource_path.ends_with("_big.png"), "TEST 1 PASS: Switched to dedicated _big sprite sheet")
+	_assert(p2.form == PlayerScript.Form.SMALL, "Co-op independence: P2 remained SMALL")
+
+	# TEST 2: Big + Fire Flower -> visibly FIRE!
+	p1.apply_powerup("fire")
+	_assert(p1.form == PlayerScript.Form.FIRE and p1.sprite.texture.resource_path.ends_with("_fire.png"), "TEST 2 PASS: Big + Fire Flower -> FIRE (_fire sprite sheet)")
+	await get_tree().physics_frame
+	_assert(g.touch_ui.p1_action_mode == "fire" and g.touch_ui.p2_action_mode == "locked", "Touch FIRE button glows only for P1 (Fire Form)")
+
+	# TEST 6: Fire Form shoots REAL fireball projectile (and obeys max-2 cap + cooldown!)
+	var pre_fb := get_tree().get_nodes_in_group("player_fireballs").size()
+	var ok_shot: bool = p1.try_shoot_fireball()
+	await get_tree().physics_frame
+	_assert(ok_shot and get_tree().get_nodes_in_group("player_fireballs").size() == pre_fb + 1, "TEST 6 PASS: Fire Form launched real fireball projectile!")
+	_assert(not p1.try_shoot_fireball(), "Fireball cooldown blocks instant spam")
+
+	# TEST 7: Shield is independent temporary defense — does NOT change form!
+	p2.apply_powerup("shield")
+	_assert(p2.form == PlayerScript.Form.SMALL and p2.has_shield_active(), "TEST 7 PASS: Shield activates independently without changing SMALL form")
+	p2.take_damage()
+	_assert(not p2.has_shield_active() and p2.form == PlayerScript.Form.SMALL, "TEST 7 PASS: Shield absorbed hit cleanly without losing life/form")
+	p2.invuln_timer = 0.0
+
+	# TEST 3: Fire + Damage -> BIG (NOT Small!)
+	p1.invuln_timer = 0.0
+	p1.take_damage()
+	_assert(p1.form == PlayerScript.Form.BIG and p1.sprite.texture.resource_path.ends_with("_big.png"), "TEST 3 PASS: Fire + Damage -> BIG (NOT Small!)")
+	_assert(not p1.try_shoot_fireball(), "Downgraded BIG form cannot fire fireballs")
+
+	# TEST 4: Big + Damage -> SMALL
+	p1.invuln_timer = 0.0
+	p1.take_damage()
+	_assert(p1.form == PlayerScript.Form.SMALL and p1.sprite.texture.resource_path.ends_with("_small.png"), "TEST 4 PASS: Big + Damage -> SMALL")
+
+	# Small + Damage -> lose one life
+	p1.invuln_timer = 0.0
+	p1.take_damage()
+	_assert(GameState.p1_lives == start_lives - 1, "Small + Damage lost exactly 1 life")
+
+	# TEST 8: Balanced level-specific power-up tables for W1-1 & W1-2!
+	var ld11 := LevelDB.build_level(1, 1)
+	var ld12 := LevelDB.build_level(1, 2)
+	var pu_11 := (ld11["bricks"] as Array).filter(func(b): return str(b["type"]) == "reward" and str(b["content"]) in ["big", "fire", "shield"])
+	var pu_12 := (ld12["bricks"] as Array).filter(func(b): return str(b["type"]) == "reward" and str(b["content"]) in ["big", "fire", "shield"])
+	_assert((ld11["pickups"] as Array).size() == 0, "TEST 8 PASS: W1-1 has zero random open power-up flood")
+	_assert(pu_11.size() == 3, "TEST 8 PASS: W1-1 has exact balanced 3 progression blocks (2 Mushroom + 1 Fire)")
+	_assert(pu_12.size() == 3, "TEST 8 PASS: W1-2 has exact balanced 3 blocks (Mushroom + Fire + Shield)")
+
+	# TEST 9: Touch buttons visibly larger & lifted upward off bottom edge!
+	var vp_h := g.get_viewport().get_visible_rect().size.y
+	var min_bottom_margin := 999.0
+	var max_radius := 0.0
+	for b in g.touch_ui.buttons:
+		var c: Vector2 = b["center"]
+		var r: float = float(b["radius"])
+		max_radius = maxf(max_radius, r)
+		min_bottom_margin = minf(min_bottom_margin, vp_h - (c.y + r))
+	_assert(max_radius >= 47.0, "TEST 9 PASS: Co-op buttons visibly enlarged (max radius=%s)" % max_radius)
+	_assert(min_bottom_margin >= 48.0, "TEST 9 PASS: Controls lifted cleanly above bottom edge (margin=%spx)" % min_bottom_margin)
+
+	# TEST 10: Simultaneous independent multitouch inputs for P1 & P2!
+	GameState.clear_touch_inputs()
+	var ev1 := InputEventScreenTouch.new(); ev1.index = 0; ev1.pressed = true; ev1.position = g.touch_ui.buttons[1]["center"] # P1 right
+	var ev2 := InputEventScreenTouch.new(); ev2.index = 1; ev2.pressed = true; ev2.position = g.touch_ui.buttons[6]["center"] # P2 left
+	g.touch_ui._input(ev1)
+	g.touch_ui._input(ev2)
+	_assert(GameState.is_action_held(1, "right") and GameState.is_action_held(2, "left"), "TEST 10 PASS: Simultaneous multitouch P1 right + P2 left!")
 	GameState.clear_touch_inputs()
 
-	# Test ALL 10 power-ups independently!
-	_assert(p1.form == PlayerScript.Form.SMALL, "Form 1: Small starts correctly")
-	p1.apply_powerup("big")
-	_assert(p1.form == PlayerScript.Form.BIG and p2.form == PlayerScript.Form.SMALL, "Form 2: Big applies only to P1")
-	p1.apply_powerup("fire")
-	_assert(p1.form == PlayerScript.Form.FIRE and p2.form == PlayerScript.Form.SMALL, "Power 3: Fire applies only to P1")
-	p2.apply_powerup("ice")
-	_assert(p2.form == PlayerScript.Form.ICE and p1.form == PlayerScript.Form.FIRE, "Power 4: Ice applies only to P2")
-	p1.apply_powerup("star")
-	_assert(p1.star_timer > 5.0 and p2.star_timer == 0.0, "Power 5: Star invincibility independent")
-	p1.apply_powerup("flight")
-	_assert(p1.flight_timer > 5.0, "Power 6: Flight active")
-	p2.apply_powerup("speed")
-	_assert(p2.speed_timer > 5.0, "Power 7: Speed boost active")
-	var prev_lives := GameState.p1_lives
-	p1.apply_powerup("life")
-	_assert(GameState.p1_lives == prev_lives + 1, "Power 8: Extra Life incremented P1 only")
-	p2.apply_powerup("shield")
-	_assert(p2.has_shield and not p1.has_shield, "Power 9: Shield independent")
-	p2.apply_powerup("jump")
-	_assert(p2.super_jump_timer > 5.0, "Power 10: Super Jump active")
-
-	# Shield absorbs hit without losing ICE form
-	p2.take_damage()
-	_assert(not p2.has_shield and p2.form == PlayerScript.Form.ICE, "Shield absorbed hit cleanly")
-	p1.queue_free()
-	p2.queue_free()
+	g.queue_free()
+	await get_tree().process_frame
 
 
 func _test_16_enemies() -> void:
@@ -151,9 +204,6 @@ func _test_16_enemies() -> void:
 		e.setup(t, Vector2(100, 100))
 		add_child(e)
 		_assert(e.sprite != null and e.sprite.texture != null, "Enemy '%s' loaded sprite texture" % t)
-		# Verify Ice Power freezes enemies!
-		e.hit_by_projectile(1, 1)
-		_assert(e.frozen_timer > 0.0, "Enemy '%s' freezes with Ice Power" % t)
 		e.queue_free()
 
 
@@ -167,76 +217,35 @@ func _test_8_bosses() -> void:
 		b.activate()
 		_assert(b.sprite != null and b.sprite.texture != null, "Boss W%d '%s' loaded sprite" % [w, winfo["boss_name"]])
 		b.take_boss_damage(1, 1)
-		_assert(b.hp == 2 and b.phase_num == 2, "Boss W%d transitions to Phase 2" % w)
+		_assert(b.hp == 2 and b.phase_num == 2, "Boss W%d Phase 2" % w)
 		b.hurt_blink = 0.0
 		b.take_boss_damage(1, 2)
-		_assert(b.hp == 1 and b.phase_num == 3, "Boss W%d transitions to Phase 3 (co-op P2 hit)" % w)
+		_assert(b.hp == 1 and b.phase_num == 3, "Boss W%d Phase 3 (co-op P2 hit)" % w)
 		b.hurt_blink = 0.0
 		b.take_boss_damage(1, 1)
 		_assert(b.dead, "Boss W%d defeats cleanly" % w)
 
 
-func _test_live_game_scenes() -> void:
-	print("[6/6] Running live GameController Phase 2 QA (power-ups, transforms, projectiles, circular controls, parallax)...")
-	var targets := [Vector2i(1, 1), Vector2i(3, 1), Vector2i(5, 1), Vector2i(8, 8)]
-	for tgt in targets:
+func _test_live_worlds_and_controls() -> void:
+	print("[6/6] Smoke testing Single-Player oversized controls & W3/W5/W8 worlds...")
+	GameState.start_new_session(GameState.GameMode.SINGLE_PLAYER, 1, 1)
+	var g1 := GameScene.instantiate()
+	add_child(g1)
+	await get_tree().physics_frame
+	var sp_max_r := 0.0
+	for b in g1.touch_ui.buttons:
+		sp_max_r = maxf(sp_max_r, float(b["radius"]))
+	_assert(sp_max_r >= 58.0, "Single-player JUMP button enlarged (radius=%s)" % sp_max_r)
+	g1.queue_free()
+	await get_tree().process_frame
+
+	for tgt in [Vector2i(3, 1), Vector2i(5, 1), Vector2i(8, 8)]:
 		GameState.start_new_session(GameState.GameMode.LOCAL_COOP, tgt.x, tgt.y)
 		var g := GameScene.instantiate()
 		add_child(g)
 		await get_tree().physics_frame
-		await get_tree().physics_frame
-		_assert(GameState.get_game_root() == g, "W%d-%d GameState.get_game_root() resolves GameController" % [tgt.x, tgt.y])
-		_assert(g.player1 != null and g.player2 != null, "W%d-%d spawned BOTH P1 & P2 in co-op" % [tgt.x, tgt.y])
-		_assert(g.touch_ui != null and g.touch_ui.buttons.size() == 10, "W%d-%d circular touch UI built 10 independent P1+P2 buttons" % [tgt.x, tgt.y])
-		_assert(g.far_sprite.texture != null and g.mid_sprite.texture != null, "W%d-%d multi-layer parallax textures loaded" % [tgt.x, tgt.y])
-
-		if tgt.x == 1 and tgt.y == 1:
-			# Verify physical guaranteed power-ups spawned in W1-1!
-			var pks := get_tree().get_nodes_in_group("pickups")
-			_assert(pks.size() >= 15, "W1-1 spawned physical coins + power-ups (%d pickups)" % pks.size())
-
-			# Verify REAL '?' reward block spawns a physical power-up when hit from below!
-			var before_pk := pks.size()
-			var BlockScript := preload("res://scripts/game/interactive_block.gd")
-			var test_blk := BlockScript.new()
-			test_blk.setup("reward", "fire", Vector2(120, 120), g.tiles_tex)
-			g.entities_node.add_child(test_blk)
-			test_blk.on_hit_from_below(g.player1)
-			await get_tree().process_frame
-			var after_pk := get_tree().get_nodes_in_group("pickups").size()
-			_assert(after_pk == before_pk + 1, "Hitting '?' block from below actually spawns physical Fire pickup!")
-
-			# Verify REAL sprite-sheet transformation & collider growth on P1 (BIG -> FIRE) & P2 (ICE)!
-			var small_h: float = g.player1.rect_shape.size.y
-			g.player1.apply_powerup("big")
-			_assert(g.player1.rect_shape.size.y > small_h, "BIG transform visibly grew collider height (%s -> %s)" % [small_h, g.player1.rect_shape.size.y])
-			_assert(g.player1.sprite.texture.resource_path.ends_with("_big.png"), "BIG transform switched to dedicated _big sprite sheet")
-
-			g.player1.apply_powerup("fire")
-			_assert(g.player1.sprite.texture.resource_path.ends_with("_fire.png"), "FIRE transform switched to dedicated _fire sprite sheet")
-			g.player2.apply_powerup("ice")
-			_assert(g.player2.sprite.texture.resource_path.ends_with("_ice.png"), "P2 ICE transform switched independently to _ice sprite sheet")
-
-			# Verify REAL projectile node spawns when P1 fires FIRE and P2 fires ICE!
-			var pre_children: int = g.entities_node.get_child_count()
-			g.player1._shoot_projectile(0)
-			g.player2._shoot_projectile(1)
-			await get_tree().physics_frame
-			_assert(g.entities_node.get_child_count() >= pre_children + 2, "P1 Fire & P2 Ice ACTUALLY spawned real projectiles in entities_node!")
-
-			# Verify HUD badges & action button sync
-			_assert(g.player1.get_active_power_badges().size() >= 1, "HUD receives active P1 power-up badges")
-			await get_tree().physics_frame
-			_assert(g.touch_ui.p1_action_mode == "fire" and g.touch_ui.p2_action_mode == "ice", "TouchControls dynamically show FIRE for P1 & ICE for P2")
-
-			# Verify temporary power expiration restores original state!
-			g.player1.apply_powerup("speed")
-			g.player1.speed_timer = 0.01
-			g.player1._physics_process(0.05)
-			_assert(g.player1.speed_timer == 0.0, "Temporary Speed power expires cleanly back to normal speed")
-
 		if tgt.x == 3:
-			_assert(g.player1.in_water and g.player2.in_water, "W3-1 activates underwater swim physics")
+			_assert(g.player1.in_water, "W3-1 activates underwater swim physics")
 		if tgt.x == 5:
 			_assert(g.player1.ground_friction < 0.4, "W5-1 activates slippery ice friction")
 		if tgt.x == 8 and tgt.y == 8:

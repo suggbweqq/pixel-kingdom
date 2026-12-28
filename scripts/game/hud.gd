@@ -251,7 +251,10 @@ func update_stats(p1: Node, p2: Node, time_left: float) -> void:
 	if p1 and p1.has_method("get_portrait_path"):
 		p1_portrait.texture = _get_tex(p1.get_portrait_path())
 		p1_mini_port.texture = p1_portrait.texture
-	p1_lives_lbl.text = "x%d" % GameState.p1_lives
+	var form_tag := ""
+	if p1 and p1.has_method("get_form_name"):
+		form_tag = " " + str(p1.get_form_name())
+	p1_lives_lbl.text = "x%d%s" % [GameState.p1_lives, form_tag]
 	coins_lbl.text = "x%02d" % GameState.shared_coins
 
 	var gc := 0

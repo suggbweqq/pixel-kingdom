@@ -138,11 +138,18 @@ func _on_body_entered(body: Node) -> void:
 			if game_root and game_root.has_method("spawn_popup"):
 				game_root.spawn_popup(global_position, "+1 LIFE!", Color(0.35, 1.0, 0.45))
 		_:
+			var applied := true
 			if body.has_method("apply_powerup"):
-				body.apply_powerup(kind)
-			GameState.add_score(250, pid)
-			AudioManager.play_sfx("powerup_get", 0.02)
-			if game_root and game_root.has_method("spawn_popup"):
-				game_root.spawn_popup(global_position, kind.to_upper() + "!", Color(1.0, 0.92, 0.35))
-				game_root.spawn_burst(global_position, Color(1.0, 0.92, 0.35), 10)
+				var res: Variant = body.apply_powerup(kind)
+				if typeof(res) == TYPE_BOOL:
+					applied = bool(res)
+			if applied:
+				GameState.add_score(250, pid)
+				AudioManager.play_sfx("powerup_get", 0.02)
+				if game_root and game_root.has_method("spawn_popup"):
+					var label_txt := "MUSHROOM!" if kind == "big" else ("FIRE FLOWER!" if kind == "fire" else kind.to_upper() + "!")
+					game_root.spawn_popup(global_position, label_txt, Color(1.0, 0.92, 0.35))
+					game_root.spawn_burst(global_position, Color(1.0, 0.92, 0.35), 10)
+			else:
+				AudioManager.play_sfx("block_bump", 0.04)
 	queue_free()

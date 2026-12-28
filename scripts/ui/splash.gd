@@ -52,7 +52,7 @@ func _ready() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(title)
 
-	var sub := PixelTheme.make_label("THE LOST CROWN  •  v2.0", 24, Color(1.0, 0.98, 0.92))
+	var sub := PixelTheme.make_label("THE LOST CROWN  •  v3.0", 24, Color(1.0, 0.98, 0.92))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(sub)
 

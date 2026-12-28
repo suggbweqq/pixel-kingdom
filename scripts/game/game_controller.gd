@@ -512,9 +512,9 @@ func _physics_process(delta: float) -> void:
 			_trigger_stage_clear(false)
 			return
 
-	# Sync circular Action button icon with player's live Fire / Ice form!
-	var m1 := "fire" if (player1 and player1.form == PlayerScript.Form.FIRE) else ("ice" if (player1 and player1.form == PlayerScript.Form.ICE) else "act")
-	var m2 := "fire" if (player2 and player2.form == PlayerScript.Form.FIRE) else ("ice" if (player2 and player2.form == PlayerScript.Form.ICE) else "act")
+	# Sync circular FIRE button glow state strictly with FIRE form!
+	var m1 := "fire" if (player1 and player1.form == PlayerScript.Form.FIRE) else "locked"
+	var m2 := "fire" if (player2 and player2.form == PlayerScript.Form.FIRE) else "locked"
 	touch_ui.set_player_action_modes(m1, m2)
 
 	_update_camera(delta)
