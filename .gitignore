@@ -2,6 +2,7 @@
 android/build/
 android/.build_version
 android/release.keystore
+android/debug.keystore
 build/*.apk
 *.tmp
 __pycache__/

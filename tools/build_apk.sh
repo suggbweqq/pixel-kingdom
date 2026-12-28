@@ -33,7 +33,21 @@ fi
 echo "Importing project resources..."
 "$GODOT_BIN" --headless --path "$PROJECT_DIR" --import
 
+DEBUG_KEYSTORE="$PROJECT_DIR/android/debug.keystore"
+if [ ! -f "$DEBUG_KEYSTORE" ]; then
+  echo "Generating debug keystore at $DEBUG_KEYSTORE ..."
+  keytool -genkeypair -v \
+    -keystore "$DEBUG_KEYSTORE" \
+    -alias androiddebugkey \
+    -keyalg RSA -keysize 2048 -validity 10000 \
+    -storepass android -keypass android \
+    -dname "CN=Android Debug, O=Android, C=US"
+fi
+
 echo "Exporting ARM64-v8a DEBUG APK..."
+GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$DEBUG_KEYSTORE" \
+GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey" \
+GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android" \
 "$GODOT_BIN" --headless --path "$PROJECT_DIR" \
   --export-debug "Android" "$BUILD_DIR/PIXEL_KINGDOM_debug.apk"
 
