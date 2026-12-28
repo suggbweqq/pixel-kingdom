@@ -22,6 +22,10 @@ var p1_lives: int = 5
 var p2_lives: int = 5
 var p1_score: int = 0
 var p2_score: int = 0
+# Persistent character forms across levels (0=SMALL, 1=BIG, 2=FIRE).
+# ONLY resets to 0 (SMALL) on player death or starting a brand new session!
+var p1_form: int = 0
+var p2_form: int = 0
 var level_gems_collected: Array[bool] = [false, false, false]
 var checkpoint_pos: Vector2 = Vector2.ZERO
 var checkpoint_active: bool = false
@@ -53,7 +57,21 @@ func start_new_session(new_mode: GameMode, world: int, level: int) -> void:
 	p2_score = 0
 	p1_lives = 5
 	p2_lives = 5
+	p1_form = 0
+	p2_form = 0
 	reset_run_for_level(world, level, false)
+
+
+func get_player_form(pid: int) -> int:
+	return p2_form if pid == 2 else p1_form
+
+
+func set_player_form(pid: int, new_form: int) -> void:
+	var clamped := clampi(new_form, 0, 2)
+	if pid == 2:
+		p2_form = clamped
+	else:
+		p1_form = clamped
 
 
 func add_coins(amount: int, player_id: int = 1) -> void:

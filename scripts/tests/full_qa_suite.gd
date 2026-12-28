@@ -187,6 +187,63 @@ func _test_all_10_acceptance_tests() -> void:
 	_assert(GameState.is_action_held(1, "right") and GameState.is_action_held(2, "left"), "TEST 10 PASS: Simultaneous multitouch P1 right + P2 left!")
 	GameState.clear_touch_inputs()
 
+	# REGRESSION A: Power state PERSISTS across level transition (W1-1 -> W1-2) and ONLY resets on death!
+	p1.apply_powerup("big")
+	p1.apply_powerup("fire")
+	var saved_score: int = GameState.shared_score
+	var saved_coins: int = GameState.shared_coins
+	var saved_lives: int = GameState.p1_lives
+	g.load_level(1, 2)
+	await get_tree().physics_frame
+	_assert(g.player1.form == PlayerScript.Form.FIRE, "REGRESSION A PASS: FIRE power persisted across W1-1 -> W1-2 transition!")
+	_assert(GameState.shared_score == saved_score and GameState.shared_coins == saved_coins and GameState.p1_lives == saved_lives, "REGRESSION A PASS: Score/coins/lives persisted across level transition!")
+	g.player1.kill_player()
+	_assert(GameState.get_player_form(1) == 0, "REGRESSION A PASS: Death resets persistent form to SMALL")
+
+	# REGRESSION B: Fireball COLLIDES WITH & DESTROYS against green pipe (NEVER tunnels through!)
+	var pipe_body := StaticBody2D.new()
+	pipe_body.collision_layer = 1
+	pipe_body.collision_mask = 0
+	var pcs := CollisionShape2D.new()
+	var prs := RectangleShape2D.new()
+	prs.size = Vector2(32, 64)
+	pcs.shape = prs
+	pcs.position = Vector2(300, 120)
+	pipe_body.add_child(pcs)
+	g.world_node.add_child(pipe_body)
+	var fb: Node = g.spawn_projectile(0, Vector2(260, 115), Vector2(265, 0), 1)
+	var fb_hit_pipe := false
+	for _i in range(45):
+		await get_tree().physics_frame
+		if not is_instance_valid(fb) or fb.destroyed:
+			fb_hit_pipe = true
+			break
+		if fb.global_position.x > 316.0:
+			break
+	_assert(fb_hit_pipe, "REGRESSION B PASS: Fireball collided & destroyed against green pipe (zero tunneling!)")
+
+	# REGRESSION C: Fireball BOUNCES cleanly on flat ground!
+	var floor_body := StaticBody2D.new()
+	floor_body.collision_layer = 1
+	floor_body.collision_mask = 0
+	var fcs := CollisionShape2D.new()
+	var frs := RectangleShape2D.new()
+	frs.size = Vector2(400, 20)
+	fcs.shape = frs
+	fcs.position = Vector2(200, 160)
+	floor_body.add_child(fcs)
+	g.world_node.add_child(floor_body)
+	var fb2: Node = g.spawn_projectile(0, Vector2(80, 130), Vector2(180, 40), 1)
+	var bounced := false
+	for _j in range(45):
+		await get_tree().physics_frame
+		if not is_instance_valid(fb2):
+			break
+		if fb2.bounce_count >= 1:
+			bounced = true
+			break
+	_assert(bounced, "REGRESSION C PASS: Fireball bounced cleanly on solid ground!")
+
 	g.queue_free()
 	await get_tree().process_frame
 

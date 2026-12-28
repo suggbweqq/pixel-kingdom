@@ -160,6 +160,8 @@ func _ready() -> void:
 	badge_label.visible = (GameState.mode == GameState.GameMode.LOCAL_COOP)
 	add_child(badge_label)
 
+	# Restore persistent power state across levels from GameState singleton!
+	form = GameState.get_player_form(player_id) as Form
 	_update_form_visual_and_collider()
 
 
@@ -250,6 +252,7 @@ func apply_powerup(pu: String) -> bool:
 			GameState.add_player_life(player_id, 1)
 
 	if changed_form:
+		GameState.set_player_form(player_id, int(form))
 		transform_timer = 0.42
 		AudioManager.play_sfx("transform")
 		_play_transform_pop()
@@ -506,6 +509,7 @@ func take_damage() -> void:
 
 	if form == Form.FIRE:
 		form = Form.BIG
+		GameState.set_player_form(player_id, int(form))
 		invuln_timer = 1.6
 		hurt_timer = 0.35
 		_update_form_visual_and_collider()
@@ -517,6 +521,7 @@ func take_damage() -> void:
 
 	if form == Form.BIG:
 		form = Form.SMALL
+		GameState.set_player_form(player_id, int(form))
 		invuln_timer = 1.6
 		hurt_timer = 0.35
 		_update_form_visual_and_collider()
@@ -533,6 +538,8 @@ func kill_player() -> void:
 	if is_dead:
 		return
 	is_dead = true
+	form = Form.SMALL
+	GameState.set_player_form(player_id, int(Form.SMALL))
 	AudioManager.play_sfx("defeat")
 	AudioManager.vibrate(80)
 	sprite.frame = 14
@@ -558,6 +565,7 @@ func revive_at(pos: Vector2) -> void:
 	velocity = Vector2.ZERO
 	invuln_timer = 2.5
 	form = Form.SMALL
+	GameState.set_player_form(player_id, int(Form.SMALL))
 	shield_timer = 0.0
 	star_timer = 0.0
 	flight_timer = 0.0

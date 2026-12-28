@@ -104,9 +104,18 @@ ui_pause={
 pointing/emulate_touch_from_mouse=false
 pointing/emulate_mouse_from_touch=true
 
+[layer_names]
+
+2d_physics/layer_1="Solid_Tiles_Pipes"
+2d_physics/layer_2="Players"
+2d_physics/layer_3="Enemies_Bosses"
+2d_physics/layer_4="Collectibles"
+2d_physics/layer_5="Player_Fireballs"
+2d_physics/layer_6="Enemy_Projectiles"
+
 [physics]
 
-common/physics_ticks_per_second=60
+common/physics_ticks_per_second=120
 2d/default_gravity=980.0
 
 [rendering]
