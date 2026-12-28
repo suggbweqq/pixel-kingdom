@@ -248,12 +248,11 @@ func build_level(world: int, level: int) -> Dictionary:
 
 	var enemy_roster: Array = winfo["enemies"]
 	var pu_plan: Array[String] = get_level_powerup_plan(world, level)
-	var pu_cursor: int = 0
+	# Use pop_front() instead of capturing an int in a lambda (GDScript lambdas capture ints by value!)
+	var pu_remaining: Array[String] = pu_plan.duplicate()
 	var next_plan_pu := func() -> String:
-		if pu_cursor < pu_plan.size():
-			var p: String = pu_plan[pu_cursor]
-			pu_cursor += 1
-			return p
+		if not pu_remaining.is_empty():
+			return str(pu_remaining.pop_front())
 		return "coin"
 
 	# Generate varied architectural segments strictly tailored by world & level seed!
@@ -506,11 +505,11 @@ func build_level(world: int, level: int) -> Dictionary:
 
 	# Balanced deterministic level-specific power-up blocks!
 	# Never flood W1-1 with random open pickups; ensure every planned item exists in its block!
-	var ensured_idx := pu_cursor
-	while ensured_idx < pu_plan.size():
-		var item: String = pu_plan[ensured_idx]
-		ensured_idx += 1
-		var bx := clampi(14 + ensured_idx * 22, 14, boss_arena_start - 8)
+	var slot_i := 0
+	while not pu_remaining.is_empty():
+		var item: String = str(pu_remaining.pop_front())
+		slot_i += 1
+		var bx := clampi(14 + slot_i * 22, 14, boss_arena_start - 8)
 		var bh := heights[bx] if heights[bx] > 0 else base_floor
 		bricks.append({"x": bx, "y": bh - 4, "type": "reward", "content": item})
 

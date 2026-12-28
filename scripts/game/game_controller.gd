@@ -435,15 +435,18 @@ func _spawn_players() -> void:
 	player1 = PlayerScript.new()
 	player1.setup(1, GameState.p1_char, sp1, fric, gmult, is_w, level_w_px, level_h_px)
 	player1.died.connect(_on_player_died)
+	player1.state_changed.connect(func(_pid): _sync_touch_action_modes())
 	entities_node.add_child(player1)
 
 	if GameState.mode == GameState.GameMode.LOCAL_COOP:
 		player2 = PlayerScript.new()
 		player2.setup(2, GameState.p2_char, sp1 + Vector2(22, 0), fric, gmult, is_w, level_w_px, level_h_px)
 		player2.died.connect(_on_player_died)
+		player2.state_changed.connect(func(_pid): _sync_touch_action_modes())
 		entities_node.add_child(player2)
 	else:
 		player2 = null
+	_sync_touch_action_modes()
 
 
 func _physics_process(delta: float) -> void:
@@ -513,12 +516,18 @@ func _physics_process(delta: float) -> void:
 			return
 
 	# Sync circular FIRE button glow state strictly with FIRE form!
-	var m1 := "fire" if (player1 and player1.form == PlayerScript.Form.FIRE) else "locked"
-	var m2 := "fire" if (player2 and player2.form == PlayerScript.Form.FIRE) else "locked"
-	touch_ui.set_player_action_modes(m1, m2)
+	_sync_touch_action_modes()
 
 	_update_camera(delta)
 	hud.update_stats(player1, player2, time_left)
+
+
+func _sync_touch_action_modes() -> void:
+	if touch_ui == null:
+		return
+	var m1 := "fire" if (player1 and player1.form == PlayerScript.Form.FIRE) else "locked"
+	var m2 := "fire" if (player2 and player2.form == PlayerScript.Form.FIRE) else "locked"
+	touch_ui.set_player_action_modes(m1, m2)
 
 
 func _update_camera(delta: float) -> void:
