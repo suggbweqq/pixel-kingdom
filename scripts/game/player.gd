@@ -470,7 +470,7 @@ func try_shoot_fireball() -> bool:
 	attack_anim_timer = 0.24
 	var muzzle := global_position + Vector2(facing * 14, -4)
 	var pvel := Vector2(facing * 265.0, -45.0)
-	var proj := gp.spawn_projectile(0, muzzle, pvel, player_id)
+	var proj: Node = gp.spawn_projectile(0, muzzle, pvel, player_id)
 	if proj:
 		proj.add_to_group("player_fireballs")
 	AudioManager.play_sfx("fireball", 0.08)
