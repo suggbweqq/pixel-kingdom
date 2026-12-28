@@ -458,10 +458,12 @@ func build_level(world: int, level: int) -> Dictionary:
 		bricks.append({"x": boss_arena_start - 2, "y": base_floor - 4, "type": "reward", "content": "fire" if world % 2 == 1 else "ice"})
 		bricks.append({"x": boss_arena_start + 12, "y": base_floor - 6, "type": "reward", "content": "shield"})
 
-	# Add a few extra roaming enemies proportional to difficulty
-	var extra_count := 1 + world / 2
-	for ei in range(extra_count):
-		var ex := rng.randi_range(18, boss_arena_start - 6)
+	# Guarantee lively enemy pacing (at least 4 + world/2 enemies on solid ground)
+	var target_min_enemies := 4 + world / 2
+	var tries := 0
+	while enemies.size() < target_min_enemies and tries < 60:
+		tries += 1
+		var ex := rng.randi_range(16, boss_arena_start - 6)
 		if heights[ex] > 0:
 			enemies.append({
 				"type": enemy_roster[rng.randi_range(0, enemy_roster.size() - 1)],
